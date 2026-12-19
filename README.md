@@ -1,4 +1,4 @@
-*This project has been created as part of the 42 curriculum by <login1>.*
+*This project has been created as part of the 42 curriculum by aadyan, ganersis, miyolchy.*
 
 # Description
 
@@ -20,7 +20,9 @@ Run with a listening port and connection password:
 ./ircserv <port> <password>
 ```
 
-Clients must send `PASS`, `NICK`, and `USER` before using IRC commands. The server supports `JOIN`, `PART`, `PRIVMSG`, `NOTICE`, `TOPIC`, `INVITE`, `KICK`, `MODE`, `PING`, and `QUIT`.
+Clients must send `PASS`, `NICK`, and `USER` before using IRC commands. The server supports `JOIN`, `PART`, `PRIVMSG`, `NOTICE`, `TOPIC`, `INVITE`, `KICK`, `MODE`, `PING`, `WHO`, `NAMES`, and `QUIT`. `JOIN`, `PART`, `PRIVMSG`, and `NOTICE` accept comma-separated targets.
+
+Supported channel modes: `i` (invite-only), `t` (topic restricted to operators), `k` (channel key), `o` (operator privilege), and `l` (user limit).
 
 For HexChat, create a network entry with server `127.0.0.1`, the selected port, and the server password. For Irssi, connect with:
 
@@ -29,6 +31,19 @@ For HexChat, create a network entry with server `127.0.0.1`, the selected port, 
 ```
 
 Replace `secret` and `6667` with the password and port used to start `ircserv`.
+
+## Testing with nc
+
+```sh
+nc -C 127.0.0.1 6667
+PASS secret
+NICK alice
+USER alice 0 * :Alice
+JOIN #general
+PRIVMSG #general :hello
+```
+
+Partial commands are buffered until a full line arrives, so sending `com`, `man`, and `d` separately with `ctrl+D` is processed as one command.
 
 # Resources
 
