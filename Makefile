@@ -25,8 +25,7 @@ SRCS = src/main.cpp \
        src/commands/Kick.cpp \
        src/commands/Invite.cpp \
        src/commands/Topic.cpp \
-       src/commands/Mode.cpp \
-       src/commands/Who.cpp
+       src/commands/Mode.cpp
 
 OBJS = $(SRCS:%.cpp=$(OBJ_DIR)/%.o)
 

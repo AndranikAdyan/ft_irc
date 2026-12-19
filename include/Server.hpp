@@ -72,8 +72,6 @@ private:
                    int exceptFd = -1);
     void sendWelcome(Client &client);
     void sendNames(Client &client, const Channel &channel);
-    void sendWhoReply(Client &client, const std::string &channelName,
-                      const Client &target, bool isOperator);
     void errNeedMoreParams(Client &client, const std::string &command);
     void errNoSuchChannel(Client &client, const std::string &name);
     void errNoSuchNick(Client &client, const std::string &nickname);
@@ -105,7 +103,6 @@ private:
                           const Params &params,
                           std::vector<ModeChange> &changes);
     void applyModeChange(Channel &channel, const ModeChange &change);
-    void cmdWho(Client &client, const Params &params);
 };
 
 #endif

@@ -51,13 +51,6 @@ void Server::sendNames(Client &client, const Channel &channel) {
     numeric(client, RPL_ENDOFNAMES, channel.getName() + " :End of /NAMES list");
 }
 
-void Server::sendWhoReply(Client &client, const std::string &channelName,
-                          const Client &target, bool isOperator) {
-    numeric(client, RPL_WHOREPLY, channelName + " " + target.getUsername() +
-            " localhost " SERVER_NAME " " + target.getNickname() + " H" +
-            (isOperator ? "@" : "") + " :0 " + target.getRealname());
-}
-
 void Server::errNeedMoreParams(Client &client, const std::string &command) {
     numeric(client, ERR_NEEDMOREPARAMS, command + " :Not enough parameters");
 }

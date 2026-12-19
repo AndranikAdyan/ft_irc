@@ -40,7 +40,6 @@ void Server::registerCommands() {
     _commands["INVITE"] = &Server::cmdInvite;
     _commands["TOPIC"] = &Server::cmdTopic;
     _commands["MODE"] = &Server::cmdMode;
-    _commands["WHO"] = &Server::cmdWho;
 }
 
 bool Server::setupSocket() {
