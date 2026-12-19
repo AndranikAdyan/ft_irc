@@ -1,6 +1,6 @@
 #include "Client.hpp"
 
-static const std::size_t MAX_OUTPUT = 65536;
+static const std::size_t MAX_OUTPUT = 1048576;
 
 Client::Client(int fd)
     : _fd(fd), _passwordAccepted(false), _registered(false), _quitting(false),
