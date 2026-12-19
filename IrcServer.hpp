@@ -10,6 +10,14 @@
 #include "Channel.hpp"
 #include "Client.hpp"
 
+struct ModeChange {
+    char flag;
+    bool adding;
+    std::string argument;
+    int target;
+    std::size_t limit;
+};
+
 class IrcServer {
 public:
     IrcServer(unsigned short port, const std::string &password);
@@ -54,6 +62,12 @@ private:
     void handleInvite(int fd, const std::vector<std::string> &params);
     void handleTopic(int fd, const std::vector<std::string> &params);
     void handleMode(int fd, const std::vector<std::string> &params);
+    bool parseModeChanges(int fd, const Channel &channel,
+                          const std::vector<std::string> &params,
+                          std::vector<ModeChange> &changes);
+    void applyModeChange(Channel &channel, const ModeChange &change);
+    static std::string modeString(const Channel &channel, bool withArguments);
+    static bool parseLimit(const std::string &value, std::size_t &limit);
     void handleUserMode(int fd, const std::vector<std::string> &params);
     void handleWho(int fd, const std::vector<std::string> &params);
     void handleNames(int fd, const std::vector<std::string> &params);

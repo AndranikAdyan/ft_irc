@@ -5,8 +5,8 @@
 #include <cstring>
 #include <ctime>
 #include <iostream>
-#include <limits>
 #include <set>
+#include <sstream>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -265,7 +265,7 @@ void IrcServer::handleCommand(int fd, const std::string &command,
     }
     Client &client = _clients.find(fd)->second;
     if (!client.registered) {
-        numeric(fd, "451", "You have not registered");
+        numeric(fd, "451", ":You have not registered");
         return;
     }
     if (command == "PING") {
@@ -551,105 +551,161 @@ void IrcServer::handleTopic(int fd, const std::vector<std::string> &params) {
 }
 
 void IrcServer::handleMode(int fd, const std::vector<std::string> &params) {
-    if (params.empty()) { numeric(fd, "461", "MODE :Not enough parameters"); return; }
+    if (params.empty() || params[0].empty()) {
+        numeric(fd, "461", "MODE :Not enough parameters");
+        return;
+    }
     if (params[0][0] != '#') {
         handleUserMode(fd, params);
         return;
     }
     std::map<std::string, Channel>::iterator it = _channels.find(foldCase(params[0]));
-    if (it == _channels.end()) { numeric(fd, "403", params[0] + " :No such channel"); return; }
+    if (it == _channels.end()) {
+        numeric(fd, "403", params[0] + " :No such channel");
+        return;
+    }
+    Channel &channel = it->second;
     if (params.size() == 1) {
-        std::string modes = "+";
-        if (it->second.inviteOnly) modes += "i";
-        if (it->second.topicOperatorsOnly) modes += "t";
-        if (it->second.hasKey) modes += "k";
-        if (it->second.hasLimit) modes += "l";
-        numeric(fd, "324", params[0] + " :" + modes);
+        bool member = channel.members.find(fd) != channel.members.end();
+        numeric(fd, "324", channel.name + " " + modeString(channel, member));
         return;
     }
     if (params.size() == 2 && (params[1] == "b" || params[1] == "+b")) {
-        numeric(fd, "368", it->second.name + " :End of channel ban list");
+        numeric(fd, "368", channel.name + " :End of channel ban list");
         return;
     }
-    if (!isOperator(it->second, fd)) { numeric(fd, "482", params[0] + " :You're not channel operator"); return; }
-    bool adding = true;
-    std::size_t arg = 2;
-    std::string mode = params[1];
-
-        bool checkingAdding = true;
-        std::size_t checkingArg = 2;
-        for (std::size_t i = 0; i < mode.size(); ++i) {
-            char flag = mode[i];
-            if (flag == '+') { checkingAdding = true; continue; }
-            if (flag == '-') { checkingAdding = false; continue; }
-            if (flag != 'i' && flag != 't' && flag != 'k' && flag != 'l' && flag != 'o') {
-                numeric(fd, "472", std::string(1, flag) + " :is unknown mode char to me");
-                return;
-            }
-            if (((flag == 'k' || flag == 'l') && checkingAdding) || flag == 'o') {
-                if (checkingArg >= params.size()) {
-                    numeric(fd, "461", "MODE :Not enough parameters");
-                    return;
-                }
-                if (flag == 'l' && (params[checkingArg].empty() || params[checkingArg] == "0")) {
-                    numeric(fd, "461", "MODE :Invalid user limit");
-                    return;
-                }
-                if (flag == 'l') {
-                    for (std::size_t digit = 0; digit < params[checkingArg].size(); ++digit) {
-                        if (params[checkingArg][digit] < '0' || params[checkingArg][digit] > '9') {
-                            numeric(fd, "461", "MODE :Invalid user limit");
-                            return;
-                        }
-                    }
-                    unsigned long limit = std::strtoul(params[checkingArg].c_str(), 0, 10);
-                    if (limit > static_cast<unsigned long>(std::numeric_limits<std::size_t>::max())) {
-                        numeric(fd, "461", "MODE :Invalid user limit");
-                        return;
-                    }
-                }
-                if (flag == 'o') {
-                    int target = findUser(params[checkingArg]);
-                    if (target < 0) {
-                        numeric(fd, "401", params[checkingArg] + " :No such nick");
-                        return;
-                    }
-                    if (it->second.members.find(target) == it->second.members.end()) {
-                        numeric(fd, "441", params[checkingArg] + " " + params[0] + " :They aren't on that channel");
-                        return;
-                    }
-                }
-                ++checkingArg;
-            }
-        }
-
-    for (std::size_t i = 0; i < mode.size(); ++i) {
-        char flag = mode[i];
-        if (flag == '+') { adding = true; continue; }
-        if (flag == '-') { adding = false; continue; }
-        if (flag == 'i') it->second.inviteOnly = adding;
-        else if (flag == 't') it->second.topicOperatorsOnly = adding;
-        else if (flag == 'k' && adding && arg < params.size()) { it->second.hasKey = true; it->second.key = params[arg++]; }
-        else if (flag == 'k' && adding) { numeric(fd, "461", "MODE :Not enough parameters"); return; }
-        else if (flag == 'k' && !adding) { it->second.hasKey = false; it->second.key.clear(); }
-        else if (flag == 'l' && adding && arg < params.size()) { it->second.hasLimit = true; it->second.limit = static_cast<std::size_t>(std::strtoul(params[arg++].c_str(), 0, 10)); }
-        else if (flag == 'l' && adding) { numeric(fd, "461", "MODE :Not enough parameters"); return; }
-        else if (flag == 'l' && !adding) it->second.hasLimit = false;
-        else if (flag == 'o' && arg < params.size()) {
-            std::string nickname = params[arg++];
-            int target = findUser(nickname);
-            if (target < 0) { numeric(fd, "401", nickname + " :No such nick"); return; }
-            if (it->second.members.find(target) == it->second.members.end()) { numeric(fd, "441", nickname + " " + params[0] + " :They aren't on that channel"); return; }
-            if (adding) it->second.operators.insert(target);
-            else it->second.operators.erase(target);
-        }
-        else if (flag == 'o') { numeric(fd, "461", "MODE :Not enough parameters"); return; }
-        else { numeric(fd, "472", std::string(1, flag) + " :is unknown mode char to me"); return; }
+    if (!isOperator(channel, fd)) {
+        numeric(fd, "482", channel.name + " :You're not channel operator");
+        return;
     }
-    std::string modeMessage = ":" + prefix(_clients.find(fd)->second) + " MODE " + it->second.name + " " + params[1];
-    for (std::size_t i = 2; i < params.size(); ++i)
-        modeMessage += " " + params[i];
-    broadcast(it->second, -1, modeMessage + "\r\n");
+    std::vector<ModeChange> changes;
+    if (!parseModeChanges(fd, channel, params, changes))
+        return;
+    std::string flags;
+    std::string arguments;
+    char sign = 0;
+    for (std::size_t i = 0; i < changes.size(); ++i) {
+        applyModeChange(channel, changes[i]);
+        char current = changes[i].adding ? '+' : '-';
+        if (current != sign) {
+            flags += current;
+            sign = current;
+        }
+        flags += changes[i].flag;
+        if (!changes[i].argument.empty())
+            arguments += " " + changes[i].argument;
+    }
+    if (flags.empty())
+        return;
+    broadcast(channel, -1, ":" + prefix(_clients.find(fd)->second) + " MODE " +
+              channel.name + " " + flags + arguments + "\r\n");
+}
+
+bool IrcServer::parseModeChanges(int fd, const Channel &channel,
+                                 const std::vector<std::string> &params,
+                                 std::vector<ModeChange> &changes) {
+    const std::string &modes = params[1];
+    std::size_t nextArgument = 2;
+    bool adding = true;
+    for (std::size_t i = 0; i < modes.size(); ++i) {
+        char flag = modes[i];
+        if (flag == '+' || flag == '-') {
+            adding = flag == '+';
+            continue;
+        }
+        if (std::string("itklo").find(flag) == std::string::npos) {
+            numeric(fd, "472", std::string(1, flag) + " :is unknown mode char to me");
+            return false;
+        }
+        ModeChange change;
+        change.flag = flag;
+        change.adding = adding;
+        change.target = -1;
+        change.limit = 0;
+        bool needsArgument = flag == 'o' || (adding && (flag == 'k' || flag == 'l'));
+        if (needsArgument) {
+            if (nextArgument >= params.size()) {
+                numeric(fd, "461", "MODE :Not enough parameters");
+                return false;
+            }
+            change.argument = params[nextArgument++];
+        }
+        if (flag == 'k' && adding && change.argument.empty()) {
+            numeric(fd, "525", channel.name + " :Key is not well-formed");
+            return false;
+        }
+        if (flag == 'l' && adding && !parseLimit(change.argument, change.limit)) {
+            numeric(fd, "461", "MODE :Invalid user limit");
+            return false;
+        }
+        if (flag == 'o') {
+            change.target = findUser(change.argument);
+            if (change.target < 0) {
+                numeric(fd, "401", change.argument + " :No such nick/channel");
+                return false;
+            }
+            if (channel.members.find(change.target) == channel.members.end()) {
+                numeric(fd, "441", change.argument + " " + channel.name + " :They aren't on that channel");
+                return false;
+            }
+            change.argument = _clients.find(change.target)->second.nickname;
+        }
+        changes.push_back(change);
+    }
+    return true;
+}
+
+void IrcServer::applyModeChange(Channel &channel, const ModeChange &change) {
+    if (change.flag == 'i') {
+        channel.inviteOnly = change.adding;
+    } else if (change.flag == 't') {
+        channel.topicOperatorsOnly = change.adding;
+    } else if (change.flag == 'k') {
+        channel.hasKey = change.adding;
+        channel.key = change.adding ? change.argument : "";
+    } else if (change.flag == 'l') {
+        channel.hasLimit = change.adding;
+        channel.limit = change.limit;
+    } else if (change.flag == 'o') {
+        if (change.adding)
+            channel.operators.insert(change.target);
+        else
+            channel.operators.erase(change.target);
+    }
+}
+
+std::string IrcServer::modeString(const Channel &channel, bool withArguments) {
+    std::string flags = "+";
+    std::string arguments;
+    if (channel.inviteOnly)
+        flags += "i";
+    if (channel.topicOperatorsOnly)
+        flags += "t";
+    if (channel.hasKey) {
+        flags += "k";
+        if (withArguments)
+            arguments += " " + channel.key;
+    }
+    if (channel.hasLimit) {
+        flags += "l";
+        if (withArguments) {
+            std::ostringstream limit;
+            limit << channel.limit;
+            arguments += " " + limit.str();
+        }
+    }
+    return flags + arguments;
+}
+
+bool IrcServer::parseLimit(const std::string &value, std::size_t &limit) {
+    if (value.empty() || value.size() > 9)
+        return false;
+    for (std::size_t i = 0; i < value.size(); ++i) {
+        if (value[i] < '0' || value[i] > '9')
+            return false;
+    }
+    limit = static_cast<std::size_t>(std::strtoul(value.c_str(), 0, 10));
+    return limit > 0;
 }
 
 void IrcServer::handleUserMode(int fd, const std::vector<std::string> &params) {
@@ -679,10 +735,7 @@ void IrcServer::queue(int fd, const std::string &message) {
 
 void IrcServer::numeric(int fd, const std::string &code, const std::string &message) {
     std::string nick = hasClient(fd) && !_clients.find(fd)->second.nickname.empty() ? _clients.find(fd)->second.nickname : "*";
-    std::string formatted = message;
-    if (!formatted.empty() && formatted[0] != ':' && formatted.find(" :") == std::string::npos)
-        formatted = ":" + formatted;
-    queue(fd, ":ircserv " + code + " " + nick + " " + formatted + "\r\n");
+    queue(fd, ":ircserv " + code + " " + nick + " " + message + "\r\n");
 }
 
 void IrcServer::broadcast(const Channel &channel, int exceptFd, const std::string &message) {
