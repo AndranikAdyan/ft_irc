@@ -28,7 +28,6 @@ void Server::sendWelcome(Client &client) {
     numeric(client, RPL_WELCOME, ":Welcome to the IRC server!");
     numeric(client, RPL_YOURHOST, ":Your host is " SERVER_NAME);
     numeric(client, RPL_CREATED, ":This server was created " + _creationDate);
-    numeric(client, RPL_MYINFO, SERVER_NAME " 1.0 i itkol");
     std::cerr << "[INFO] Client " << client.getFd() << " registered as "
               << client.getNickname() << std::endl;
 }
