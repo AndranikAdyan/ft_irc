@@ -1,10 +1,35 @@
 NAME = ircserv
 
 CXX = c++
-CXXFLAGS = -Wall -Wextra -Werror -std=c++98 -MMD -MP
+CXXFLAGS = -Wall -Wextra -Werror -std=c++98 -MMD -MP -Iinclude
 
-SRCS = main.cpp IrcServer.cpp
-OBJS = $(SRCS:.cpp=.o)
+OBJ_DIR = obj
+
+SRCS = src/main.cpp \
+       src/Client.cpp \
+       src/Channel.cpp \
+       src/utils.cpp \
+       src/server/Server.cpp \
+       src/server/ServerLoop.cpp \
+       src/server/ServerClients.cpp \
+       src/server/ServerReplies.cpp \
+       src/commands/Pass.cpp \
+       src/commands/Nick.cpp \
+       src/commands/User.cpp \
+       src/commands/Cap.cpp \
+       src/commands/Ping.cpp \
+       src/commands/Quit.cpp \
+       src/commands/Join.cpp \
+       src/commands/Part.cpp \
+       src/commands/Privmsg.cpp \
+       src/commands/Kick.cpp \
+       src/commands/Invite.cpp \
+       src/commands/Topic.cpp \
+       src/commands/Mode.cpp \
+       src/commands/Who.cpp \
+       src/commands/Names.cpp
+
+OBJS = $(SRCS:%.cpp=$(OBJ_DIR)/%.o)
 DEPS = $(OBJS:.o=.d)
 
 all: $(NAME)
@@ -12,11 +37,12 @@ all: $(NAME)
 $(NAME): $(OBJS)
 	$(CXX) $(CXXFLAGS) $(OBJS) -o $(NAME)
 
-%.o: %.cpp
+$(OBJ_DIR)/%.o: %.cpp
+	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 clean:
-	rm -f $(OBJS) $(DEPS)
+	rm -rf $(OBJ_DIR)
 
 fclean: clean
 	rm -f $(NAME)

@@ -1,3 +1,2 @@
 /ircserv
-*.o
-*.d
+/obj/

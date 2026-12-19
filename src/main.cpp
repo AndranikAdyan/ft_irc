@@ -1,9 +1,9 @@
-#include "IrcServer.hpp"
+#include "Server.hpp"
 
+#include <csignal>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
-#include <signal.h>
 
 volatile sig_atomic_t g_stop = 0;
 
@@ -38,7 +38,7 @@ int main(int argc, char **argv) {
     sigaction(SIGTERM, &action, 0);
     signal(SIGPIPE, SIG_IGN);
 
-    IrcServer server(port, argv[2]);
+    Server server(port, argv[2]);
     if (!server.start())
         return 1;
     server.run();
