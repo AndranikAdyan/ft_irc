@@ -37,22 +37,16 @@ private:
     void processInput(Client &client);
     void processLine(int fd, const std::string &line);
     void handleCommand(int fd, const std::string &command,
-                       const std::vector<std::string> &params,
-                       const std::string &trailing);
+                       const std::vector<std::string> &params);
     void handleRegistration(int fd, const std::string &command,
-                            const std::vector<std::string> &params,
-                            const std::string &trailing);
-    void handleJoin(int fd, const std::vector<std::string> &params,
-                    const std::string &trailing);
-    void handlePart(int fd, const std::vector<std::string> &params,
-                    const std::string &trailing);
+                            const std::vector<std::string> &params);
+    void handleJoin(int fd, const std::vector<std::string> &params);
+    void handlePart(int fd, const std::vector<std::string> &params);
     void handlePrivmsg(int fd, const std::vector<std::string> &params,
-                       const std::string &trailing, bool notice);
-    void handleKick(int fd, const std::vector<std::string> &params,
-                    const std::string &trailing);
+                       bool notice);
+    void handleKick(int fd, const std::vector<std::string> &params);
     void handleInvite(int fd, const std::vector<std::string> &params);
-    void handleTopic(int fd, const std::vector<std::string> &params,
-                     const std::string &trailing);
+    void handleTopic(int fd, const std::vector<std::string> &params);
     void handleMode(int fd, const std::vector<std::string> &params);
 
     void queue(int fd, const std::string &message);
@@ -71,8 +65,7 @@ private:
     std::string prefix(const Client &client) const;
     static std::string foldCase(const std::string &value);
     static std::string upper(const std::string &value);
-    static std::vector<std::string> splitWords(const std::string &line,
-                                                std::string &trailing);
+    static std::vector<std::string> splitParams(const std::string &line);
 };
 
 #endif
