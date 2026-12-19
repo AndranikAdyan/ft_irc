@@ -41,9 +41,13 @@ private:
     void handleRegistration(int fd, const std::string &command,
                             const std::vector<std::string> &params);
     void handleJoin(int fd, const std::vector<std::string> &params);
+    void joinChannel(int fd, const std::string &name,
+                     const std::string &password);
     void handlePart(int fd, const std::vector<std::string> &params);
     void handlePrivmsg(int fd, const std::vector<std::string> &params,
                        bool notice);
+    void sendMessage(int fd, const std::string &target,
+                     const std::string &text, bool notice);
     void handleKick(int fd, const std::vector<std::string> &params);
     void handleInvite(int fd, const std::vector<std::string> &params);
     void handleTopic(int fd, const std::vector<std::string> &params);
@@ -62,9 +66,11 @@ private:
     bool validNickname(const std::string &nickname) const;
     bool isOperator(const Channel &channel, int fd) const;
     int findNickname(const std::string &nickname) const;
+    int findUser(const std::string &nickname) const;
     std::string prefix(const Client &client) const;
     static std::string foldCase(const std::string &value);
     static std::string upper(const std::string &value);
+    static std::vector<std::string> splitList(const std::string &value);
     static std::vector<std::string> splitParams(const std::string &line);
 };
 

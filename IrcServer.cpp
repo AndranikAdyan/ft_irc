@@ -332,21 +332,38 @@ void IrcServer::handleJoin(int fd, const std::vector<std::string> &params) {
         numeric(fd, "461", "JOIN :Not enough parameters");
         return;
     }
-    std::string name = params[0];
-    if (!validChannelName(name)) { numeric(fd, "403", name + " :Cannot join channel"); return; }
+    if (params[0] == "0") {
+        std::set<std::string> channels = _clients.find(fd)->second.channels;
+        std::set<std::string>::const_iterator it = channels.begin();
+        while (it != channels.end()) {
+            removeFromChannel(fd, *it, _clients.find(fd)->second.nickname, true);
+            ++it;
+        }
+        return;
+    }
+    std::vector<std::string> names = splitList(params[0]);
+    std::vector<std::string> keys;
+    if (params.size() > 1)
+        keys = splitList(params[1]);
+    for (std::size_t i = 0; i < names.size(); ++i)
+        joinChannel(fd, names[i], i < keys.size() ? keys[i] : "");
+}
+
+void IrcServer::joinChannel(int fd, const std::string &name, const std::string &password) {
+    if (!validChannelName(name)) { numeric(fd, "403", name + " :No such channel"); return; }
     Client &client = _clients.find(fd)->second;
     std::string key = foldCase(name);
     Channel &channel = _channels.insert(std::make_pair(key, Channel(name))).first->second;
     if (channel.members.find(fd) != channel.members.end()) return;
-    if (channel.inviteOnly && channel.invited.find(fd) == channel.invited.end()) { numeric(fd, "473", name + " :Invite-only channel"); return; }
-    if (channel.hasKey && (params.size() < 2 || params[1] != channel.key)) { numeric(fd, "475", name + " :Bad channel key"); return; }
-    if (channel.hasLimit && channel.members.size() >= channel.limit) { numeric(fd, "471", name + " :Channel is full"); return; }
+    if (channel.inviteOnly && channel.invited.find(fd) == channel.invited.end()) { numeric(fd, "473", channel.name + " :Cannot join channel (+i)"); return; }
+    if (channel.hasKey && password != channel.key) { numeric(fd, "475", channel.name + " :Cannot join channel (+k)"); return; }
+    if (channel.hasLimit && channel.members.size() >= channel.limit) { numeric(fd, "471", channel.name + " :Cannot join channel (+l)"); return; }
     bool first = channel.members.empty();
     channel.members.insert(fd);
     if (first) channel.operators.insert(fd);
     channel.invited.erase(fd);
     client.channels.insert(key);
-    std::cerr << "[INFO] User " << client.username << " added to " << name << std::endl;
+    std::cerr << "[INFO] User " << client.username << " added to " << channel.name << std::endl;
     std::string message = ":" + prefix(client) + " JOIN " + channel.name + "\r\n";
     broadcast(channel, -1, message);
     if (!channel.topic.empty()) numeric(fd, "332", channel.name + " :" + channel.topic);
@@ -369,18 +386,21 @@ void IrcServer::handleJoin(int fd, const std::vector<std::string> &params) {
 
 void IrcServer::handlePart(int fd, const std::vector<std::string> &params) {
     if (params.empty()) { numeric(fd, "461", "PART :Not enough parameters"); return; }
-    std::string key = foldCase(params[0]);
-    std::map<std::string, Channel>::const_iterator channel = _channels.find(key);
-    if (channel == _channels.end()) {
-        numeric(fd, "403", params[0] + " :No such channel");
-        return;
-    }
-    if (channel->second.members.find(fd) == channel->second.members.end()) {
-        numeric(fd, "442", params[0] + " :You're not on that channel");
-        return;
-    }
     std::string reason = params.size() > 1 ? params[1] : _clients.find(fd)->second.nickname;
-    removeFromChannel(fd, key, reason, true);
+    std::vector<std::string> names = splitList(params[0]);
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        std::string key = foldCase(names[i]);
+        std::map<std::string, Channel>::const_iterator channel = _channels.find(key);
+        if (channel == _channels.end()) {
+            numeric(fd, "403", names[i] + " :No such channel");
+            continue;
+        }
+        if (channel->second.members.find(fd) == channel->second.members.end()) {
+            numeric(fd, "442", names[i] + " :You're not on that channel");
+            continue;
+        }
+        removeFromChannel(fd, key, reason, true);
+    }
 }
 
 void IrcServer::handlePrivmsg(int fd, const std::vector<std::string> &params, bool notice) {
@@ -394,35 +414,38 @@ void IrcServer::handlePrivmsg(int fd, const std::vector<std::string> &params, bo
             numeric(fd, "412", ":No text to send");
         return;
     }
-    const std::string &text = params[1];
+    std::vector<std::string> targets = splitList(params[0]);
+    for (std::size_t i = 0; i < targets.size(); ++i)
+        sendMessage(fd, targets[i], params[1], notice);
+}
+
+void IrcServer::sendMessage(int fd, const std::string &target, const std::string &text, bool notice) {
     Client &client = _clients.find(fd)->second;
     std::string command = notice ? "NOTICE" : "PRIVMSG";
-    if (params[0][0] == '#') {
-        std::map<std::string, Channel>::iterator it = _channels.find(foldCase(params[0]));
+    if (target[0] == '#') {
+        std::map<std::string, Channel>::iterator it = _channels.find(foldCase(target));
         if (it == _channels.end()) {
             if (!notice)
-                numeric(fd, "403", params[0] + " :No such channel");
+                numeric(fd, "403", target + " :No such channel");
             return;
         }
         if (it->second.members.find(fd) == it->second.members.end()) {
             if (!notice)
-                numeric(fd, "404", params[0] + " :Cannot send to channel");
+                numeric(fd, "404", target + " :Cannot send to channel");
             return;
         }
-        std::string message = ":" + prefix(client) + " " + command + " " +
-                             it->second.name + " :" + text + "\r\n";
-        broadcast(it->second, fd, message);
-    } else {
-        int target = findNickname(params[0]);
-        if (target < 0) {
-            if (!notice)
-                numeric(fd, "401", params[0] + " :No such nick");
-            return;
-        }
-        std::string message = ":" + prefix(client) + " " + command + " " +
-                             params[0] + " :" + text + "\r\n";
-        queue(target, message);
+        broadcast(it->second, fd, ":" + prefix(client) + " " + command + " " +
+                  it->second.name + " :" + text + "\r\n");
+        return;
     }
+    int recipient = findUser(target);
+    if (recipient < 0) {
+        if (!notice)
+            numeric(fd, "401", target + " :No such nick/channel");
+        return;
+    }
+    queue(recipient, ":" + prefix(client) + " " + command + " " +
+          _clients.find(recipient)->second.nickname + " :" + text + "\r\n");
 }
 
 void IrcServer::handleKick(int fd, const std::vector<std::string> &params) {
@@ -436,7 +459,7 @@ void IrcServer::handleKick(int fd, const std::vector<std::string> &params) {
         return;
     }
     if (!isOperator(it->second, fd)) { numeric(fd, "482", params[0] + " :You're not channel operator"); return; }
-    int target = findNickname(params[1]);
+    int target = findUser(params[1]);
     if (target < 0 || it->second.members.find(target) == it->second.members.end()) { numeric(fd, "441", params[1] + " " + params[0] + " :They aren't on that channel"); return; }
     Client &client = _clients.find(fd)->second;
     std::string message = ":" + prefix(client) + " KICK " + it->second.name + " " + params[1] + " :" + reason + "\r\n";
@@ -447,7 +470,7 @@ void IrcServer::handleKick(int fd, const std::vector<std::string> &params) {
 void IrcServer::handleInvite(int fd, const std::vector<std::string> &params) {
     if (params.size() < 2) { numeric(fd, "461", "INVITE :Not enough parameters"); return; }
     std::map<std::string, Channel>::iterator it = _channels.find(foldCase(params[1]));
-    int target = findNickname(params[0]);
+    int target = findUser(params[0]);
     if (target < 0) { numeric(fd, "401", params[0] + " :No such nick"); return; }
     if (it == _channels.end()) { numeric(fd, "403", params[1] + " :No such channel"); return; }
     if (it->second.members.find(fd) == it->second.members.end() || !isOperator(it->second, fd)) { numeric(fd, "482", it->second.name + " :You're not channel operator"); return; }
@@ -523,7 +546,7 @@ void IrcServer::handleMode(int fd, const std::vector<std::string> &params) {
                     }
                 }
                 if (flag == 'o') {
-                    int target = findNickname(params[checkingArg]);
+                    int target = findUser(params[checkingArg]);
                     if (target < 0) {
                         numeric(fd, "401", params[checkingArg] + " :No such nick");
                         return;
@@ -551,7 +574,7 @@ void IrcServer::handleMode(int fd, const std::vector<std::string> &params) {
         else if (flag == 'l' && !adding) it->second.hasLimit = false;
         else if (flag == 'o' && arg < params.size()) {
             std::string nickname = params[arg++];
-            int target = findNickname(nickname);
+            int target = findUser(nickname);
             if (target < 0) { numeric(fd, "401", nickname + " :No such nick"); return; }
             if (it->second.members.find(target) == it->second.members.end()) { numeric(fd, "441", nickname + " " + params[0] + " :They aren't on that channel"); return; }
             if (adding) it->second.operators.insert(target);
@@ -635,18 +658,34 @@ void IrcServer::removeFromChannel(int fd, const std::string &channelName, const 
 }
 
 bool IrcServer::hasClient(int fd) const { return _clients.find(fd) != _clients.end(); }
-bool IrcServer::validChannelName(const std::string &name) const { return name.size() > 1 && name[0] == '#' && name.find(' ') == std::string::npos; }
-bool IrcServer::validNickname(const std::string &nickname) const {
-    if (nickname.empty() || nickname.size() > 30)
+bool IrcServer::validChannelName(const std::string &name) const {
+    if (name.size() < 2 || name.size() > 50 || name[0] != '#')
         return false;
-    for (std::size_t i = 0; i < nickname.size(); ++i) {
-        unsigned char character = static_cast<unsigned char>(nickname[i]);
-        if (character < 0x21 || character == ':' || character == ',' ||
-            character == '*' || character == '?' || character == '!')
+    for (std::size_t i = 1; i < name.size(); ++i) {
+        unsigned char character = static_cast<unsigned char>(name[i]);
+        if (character <= 0x20 || character == ',' || character == 0x07)
             return false;
     }
     return true;
 }
+
+bool IrcServer::validNickname(const std::string &nickname) const {
+    static const std::string special = "[]\\`_^{|}";
+    if (nickname.empty() || nickname.size() > 30)
+        return false;
+    for (std::size_t i = 0; i < nickname.size(); ++i) {
+        char character = nickname[i];
+        bool letter = (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z');
+        bool digit = character >= '0' && character <= '9';
+        bool isSpecial = special.find(character) != std::string::npos;
+        if (i == 0 && !letter && !isSpecial)
+            return false;
+        if (!letter && !digit && !isSpecial && character != '-')
+            return false;
+    }
+    return true;
+}
+
 bool IrcServer::isOperator(const Channel &channel, int fd) const { return channel.operators.find(fd) != channel.operators.end(); }
 
 int IrcServer::findNickname(const std::string &nickname) const {
@@ -658,6 +697,27 @@ int IrcServer::findNickname(const std::string &nickname) const {
         ++it;
     }
     return -1;
+}
+
+int IrcServer::findUser(const std::string &nickname) const {
+    int fd = findNickname(nickname);
+    if (fd < 0 || !_clients.find(fd)->second.registered)
+        return -1;
+    return fd;
+}
+
+std::vector<std::string> IrcServer::splitList(const std::string &value) {
+    std::vector<std::string> items;
+    std::size_t start = 0;
+    while (start <= value.size()) {
+        std::size_t comma = value.find(',', start);
+        if (comma == std::string::npos)
+            comma = value.size();
+        if (comma > start)
+            items.push_back(value.substr(start, comma - start));
+        start = comma + 1;
+    }
+    return items;
 }
 
 std::string IrcServer::foldCase(const std::string &value) {
