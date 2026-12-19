@@ -21,7 +21,6 @@ void Server::cmdMode(Client &client, const Params &params) {
         numeric(client, RPL_CHANNELMODEIS, channel->getName() + " " + channel->modeString(member));
         return;
     }
-    // Clients request the ban list after joining; bans are not supported.
     if (params.size() == 2 && (params[1] == "b" || params[1] == "+b")) {
         numeric(client, RPL_ENDOFBANLIST, channel->getName() + " :End of channel ban list");
         return;
@@ -53,8 +52,6 @@ void Server::cmdMode(Client &client, const Params &params) {
               flags + arguments + "\r\n");
 }
 
-// Validates every flag before anything is applied, so an invalid request
-// never leaves the channel half-modified.
 bool Server::parseModeChanges(Client &client, const Channel &channel,
                               const Params &params, std::vector<ModeChange> &changes) {
     const std::string &modes = params[1];

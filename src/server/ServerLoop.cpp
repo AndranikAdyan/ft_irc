@@ -71,8 +71,6 @@ void Server::acceptClient() {
     socklen_t length = sizeof(address);
     int fd = accept(_listenFd, reinterpret_cast<struct sockaddr *>(&address), &length);
     if (fd < 0) {
-        // Out of descriptors: stop polling the listener until a client leaves,
-        // otherwise poll() would report it as readable forever.
         if (errno == EMFILE || errno == ENFILE)
             _acceptPaused = true;
         return;

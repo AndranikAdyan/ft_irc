@@ -10,7 +10,7 @@ The implementation uses standard C++98 containers and a per-client input buffer.
 
 ```text
 include/            Class declarations, reply codes and helpers
-  Server.hpp        Server state and every member function, grouped by source file
+  Server.hpp        Server state and member function declarations
   Client.hpp        One connection: registration state, input and output buffers
   Channel.hpp       Members, operators, invitations and channel modes
   Replies.hpp       Numeric reply codes (RFC 2812)

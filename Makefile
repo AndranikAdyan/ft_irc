@@ -1,7 +1,7 @@
 NAME = ircserv
 
 CXX = c++
-CXXFLAGS = -Wall -Wextra -Werror -std=c++98 -MMD -MP -Iinclude
+CXXFLAGS = -Wall -Wextra -Werror -std=c++98 -Iinclude
 
 OBJ_DIR = obj
 
@@ -30,7 +30,6 @@ SRCS = src/main.cpp \
        src/commands/Names.cpp
 
 OBJS = $(SRCS:%.cpp=$(OBJ_DIR)/%.o)
-DEPS = $(OBJS:.o=.d)
 
 all: $(NAME)
 
@@ -48,7 +47,5 @@ fclean: clean
 	rm -f $(NAME)
 
 re: fclean all
-
--include $(DEPS)
 
 .PHONY: all clean fclean re

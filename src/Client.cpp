@@ -54,8 +54,6 @@ std::vector<std::string> Client::extractCommands() {
 std::size_t Client::inputSize() const { return _input.size(); }
 void Client::clearInput() { _input.clear(); }
 
-// A client that does not read its data is disconnected instead of growing
-// the buffer forever.
 void Client::queueOutput(const std::string &message) {
     if (message.size() > MAX_OUTPUT || _output.size() > MAX_OUTPUT - message.size()) {
         _closeRequested = true;

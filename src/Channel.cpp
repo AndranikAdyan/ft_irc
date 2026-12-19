@@ -76,8 +76,6 @@ void Channel::addMember(int fd) {
     _invited.erase(fd);
 }
 
-// Returns the member promoted to operator when the last operator leaves,
-// or -1 when nobody was promoted.
 int Channel::removeMember(int fd) {
     _members.erase(fd);
     _operators.erase(fd);

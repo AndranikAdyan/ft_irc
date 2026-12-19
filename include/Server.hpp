@@ -44,11 +44,9 @@ private:
     std::map<std::string, Channel> _channels;
     std::map<std::string, CommandHandler> _commands;
 
-    // server/Server.cpp
     bool setupSocket();
     void registerCommands();
 
-    // server/ServerLoop.cpp
     std::vector<struct pollfd> buildPollFds() const;
     void acceptClient();
     void handleReadable(int fd);
@@ -57,7 +55,6 @@ private:
     void processInput(int fd);
     void executeLine(Client &client, const std::string &line);
 
-    // server/ServerClients.cpp
     Client *getClient(int fd);
     Client *findNickname(const std::string &nickname);
     Client *findUser(const std::string &nickname);
@@ -69,7 +66,6 @@ private:
     void quitClient(Client &client, const std::string &reason);
     void removeClient(int fd, const std::string &reason);
 
-    // server/ServerReplies.cpp
     void sendTo(int fd, const std::string &message);
     void numeric(Client &client, const std::string &code,
                  const std::string &text);
@@ -85,7 +81,6 @@ private:
     void errNotOnChannel(Client &client, const std::string &name);
     void errChanOpNeeded(Client &client, const std::string &name);
 
-    // commands/*.cpp
     void cmdPass(Client &client, const Params &params);
     void cmdNick(Client &client, const Params &params);
     void cmdUser(Client &client, const Params &params);

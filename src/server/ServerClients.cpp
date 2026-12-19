@@ -9,8 +9,6 @@ Client *Server::getClient(int fd) {
     return it == _clients.end() ? 0 : &it->second;
 }
 
-// Includes clients that are not registered yet, so a nickname cannot be
-// taken twice during registration.
 Client *Server::findNickname(const std::string &nickname) {
     std::string key = foldCase(nickname);
     std::map<int, Client>::iterator it = _clients.begin();
@@ -88,8 +86,6 @@ void Server::leaveAllChannels(Client &client, const std::string &reason) {
     }
 }
 
-// The client is removed from every channel right away, but the socket stays
-// open until the ERROR reply has been sent.
 void Server::quitClient(Client &client, const std::string &reason) {
     leaveAllChannels(client, reason);
     std::string nickname = client.getNickname().empty() ? "*" : client.getNickname();

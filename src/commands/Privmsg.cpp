@@ -10,8 +10,6 @@ void Server::cmdNotice(Client &client, const Params &params) {
     deliverMessage(client, params, true);
 }
 
-// NOTICE must never trigger automatic replies, so errors are only sent
-// for PRIVMSG.
 void Server::deliverMessage(Client &client, const Params &params, bool notice) {
     if (params.empty() || params[0].empty()) {
         if (!notice)

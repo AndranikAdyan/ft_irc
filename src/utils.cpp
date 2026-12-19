@@ -3,8 +3,6 @@
 #include <cstdlib>
 #include <sstream>
 
-// Splits "CMD a b :last param" into {"CMD", "a", "b", "last param"}.
-// A leading ":prefix" sent by the client is ignored.
 std::vector<std::string> splitParams(const std::string &line) {
     std::vector<std::string> params;
     std::size_t pos = 0;
@@ -45,7 +43,6 @@ std::vector<std::string> splitList(const std::string &value) {
     return items;
 }
 
-// IRC treats []\^ as the uppercase forms of {}|~ (RFC 2812, section 2.2).
 std::string foldCase(const std::string &value) {
     std::string result = value;
     for (std::size_t i = 0; i < result.size(); ++i) {
