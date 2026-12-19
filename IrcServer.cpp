@@ -20,7 +20,7 @@ extern volatile sig_atomic_t g_stop;
 
 IrcServer::IrcServer(unsigned short port, const std::string &password)
     : _listenFd(-1), _port(port), _password(password), _creationDate(),
-      _running(false) {
+      _running(false), _acceptPaused(false) {
     std::time_t now = std::time(0);
     const char *date = std::ctime(&now);
     if (date != 0)
@@ -100,14 +100,14 @@ void IrcServer::run() {
         events.reserve(_clients.size() + 1);
         struct pollfd listener;
         listener.fd = _listenFd;
-        listener.events = POLLIN;
+        listener.events = _acceptPaused ? 0 : POLLIN;
         listener.revents = 0;
         events.push_back(listener);
         std::map<int, Client>::const_iterator it = _clients.begin();
         while (it != _clients.end()) {
             struct pollfd event;
             event.fd = it->first;
-            event.events = POLLIN;
+            event.events = it->second.quitting ? 0 : POLLIN;
             if (!it->second.output.empty() && it->second.outputOffset < it->second.output.size())
                 event.events |= POLLOUT;
             event.revents = 0;
@@ -138,10 +138,13 @@ void IrcServer::run() {
         }
         std::map<int, Client>::iterator closing = _clients.begin();
         while (closing != _clients.end()) {
+            int fd = closing->first;
             if (closing->second.closeRequested) {
-                int fd = closing->first;
                 ++closing;
                 removeClient(fd, "output buffer exceeded limit");
+            } else if (closing->second.quitting && closing->second.output.empty()) {
+                ++closing;
+                removeClient(fd, "Client Quit");
             } else {
                 ++closing;
             }
@@ -154,8 +157,11 @@ void IrcServer::acceptClient() {
     struct sockaddr_in address;
     socklen_t length = sizeof(address);
     int fd = accept(_listenFd, reinterpret_cast<struct sockaddr *>(&address), &length);
-    if (fd < 0)
+    if (fd < 0) {
+        if (errno == EMFILE || errno == ENFILE)
+            _acceptPaused = true;
         return;
+    }
     if (fcntl(fd, F_SETFL, O_NONBLOCK) < 0) {
         close(fd);
         return;
@@ -204,7 +210,7 @@ void IrcServer::processInput(Client &client) {
         if (commands[i].size() > MAX_LINE_CONTENT)
             continue;
         processLine(clientFd, commands[i]);
-        if (!hasClient(clientFd))
+        if (!hasClient(clientFd) || _clients.find(clientFd)->second.quitting)
             return;
     }
 }
@@ -278,7 +284,7 @@ void IrcServer::handleCommand(int fd, const std::string &command,
     else if (command == "MODE") handleMode(fd, params);
     else if (command == "WHO") handleWho(fd, params);
     else if (command == "NAMES") handleNames(fd, params);
-    else if (command == "QUIT") removeClient(fd, params.empty() ? "Client Quit" : params[0]);
+    else if (command == "QUIT") quitClient(fd, params.empty() ? "Client Quit" : params[0]);
     else numeric(fd, "421", command + " :Unknown command");
 }
 
@@ -300,14 +306,13 @@ void IrcServer::handleRegistration(int fd, const std::string &command,
             std::string oldNick = client.nickname;
             client.nickname = params[0];
             if (oldNick != params[0]) {
+                std::set<int> recipients = channelPeers(fd);
+                recipients.insert(fd);
                 std::string msg = ":" + oldPrefix + " NICK :" + params[0] + "\r\n";
-                queue(fd, msg);
-                std::set<std::string>::const_iterator ch = client.channels.begin();
-                while (ch != client.channels.end()) {
-                    std::map<std::string, Channel>::const_iterator it = _channels.find(*ch);
-                    if (it != _channels.end())
-                        broadcast(it->second, fd, msg);
-                    ++ch;
+                std::set<int>::const_iterator recipient = recipients.begin();
+                while (recipient != recipients.end()) {
+                    queue(*recipient, msg);
+                    ++recipient;
                 }
             }
         } else {
@@ -521,11 +526,13 @@ void IrcServer::handleInvite(int fd, const std::vector<std::string> &params) {
     int target = findUser(params[0]);
     if (target < 0) { numeric(fd, "401", params[0] + " :No such nick"); return; }
     if (it == _channels.end()) { numeric(fd, "403", params[1] + " :No such channel"); return; }
-    if (it->second.members.find(fd) == it->second.members.end() || !isOperator(it->second, fd)) { numeric(fd, "482", it->second.name + " :You're not channel operator"); return; }
+    if (it->second.members.find(fd) == it->second.members.end()) { numeric(fd, "442", it->second.name + " :You're not on that channel"); return; }
+    if (it->second.inviteOnly && !isOperator(it->second, fd)) { numeric(fd, "482", it->second.name + " :You're not channel operator"); return; }
     if (it->second.members.find(target) != it->second.members.end()) { numeric(fd, "443", params[0] + " " + params[1] + " :User is already on channel"); return; }
     it->second.invited.insert(target);
-    queue(target, ":" + prefix(_clients.find(fd)->second) + " INVITE " + params[0] + " " + it->second.name + "\r\n");
-    queue(fd, ":ircserv 341 " + _clients.find(fd)->second.nickname + " " + params[0] + " " + it->second.name + "\r\n");
+    const std::string &targetNick = _clients.find(target)->second.nickname;
+    queue(target, ":" + prefix(_clients.find(fd)->second) + " INVITE " + targetNick + " " + it->second.name + "\r\n");
+    queue(fd, ":ircserv 341 " + _clients.find(fd)->second.nickname + " " + targetNick + " " + it->second.name + "\r\n");
 }
 
 void IrcServer::handleTopic(int fd, const std::vector<std::string> &params) {
@@ -686,32 +693,60 @@ void IrcServer::broadcast(const Channel &channel, int exceptFd, const std::strin
     }
 }
 
-void IrcServer::removeClient(int fd, const std::string &reason) {
-    std::map<int, Client>::iterator it = _clients.find(fd);
-    if (it == _clients.end()) return;
-    std::vector<std::string> names(it->second.channels.begin(), it->second.channels.end());
-    std::set<int> notified;
-    std::string quitMessage = ":" + prefix(it->second) + " QUIT :" + reason + "\r\n";
-    for (std::size_t i = 0; i < names.size(); ++i)
-    {
-        std::map<std::string, Channel>::iterator channel = _channels.find(names[i]);
-        if (channel != _channels.end()) {
-            std::set<int>::const_iterator member = channel->second.members.begin();
-            while (member != channel->second.members.end()) {
-                if (*member != fd && notified.insert(*member).second)
-                    queue(*member, quitMessage);
-                ++member;
-            }
-        }
-        removeFromChannel(fd, names[i], reason, false);
+std::set<int> IrcServer::channelPeers(int fd) const {
+    std::set<int> peers;
+    std::map<int, Client>::const_iterator client = _clients.find(fd);
+    if (client == _clients.end())
+        return peers;
+    std::set<std::string>::const_iterator name = client->second.channels.begin();
+    while (name != client->second.channels.end()) {
+        std::map<std::string, Channel>::const_iterator channel = _channels.find(*name);
+        if (channel != _channels.end())
+            peers.insert(channel->second.members.begin(), channel->second.members.end());
+        ++name;
     }
+    peers.erase(fd);
+    return peers;
+}
+
+void IrcServer::leaveAllChannels(int fd, const std::string &reason) {
+    std::map<int, Client>::iterator it = _clients.find(fd);
+    if (it == _clients.end())
+        return;
+    std::string quitMessage = ":" + prefix(it->second) + " QUIT :" + reason + "\r\n";
+    std::set<int> peers = channelPeers(fd);
+    std::set<int>::const_iterator peer = peers.begin();
+    while (peer != peers.end()) {
+        queue(*peer, quitMessage);
+        ++peer;
+    }
+    std::vector<std::string> names(it->second.channels.begin(), it->second.channels.end());
+    for (std::size_t i = 0; i < names.size(); ++i)
+        removeFromChannel(fd, names[i], reason, false);
     std::map<std::string, Channel>::iterator channel = _channels.begin();
     while (channel != _channels.end()) {
         channel->second.invited.erase(fd);
         ++channel;
     }
+}
+
+void IrcServer::quitClient(int fd, const std::string &reason) {
+    Client &client = _clients.find(fd)->second;
+    leaveAllChannels(fd, reason);
+    queue(fd, "ERROR :Closing Link: " + (client.nickname.empty() ? std::string("*") : client.nickname) + " (" + reason + ")\r\n");
+    client.registered = false;
+    client.nickname.clear();
+    client.quitting = true;
+}
+
+void IrcServer::removeClient(int fd, const std::string &reason) {
+    std::map<int, Client>::iterator it = _clients.find(fd);
+    if (it == _clients.end())
+        return;
+    leaveAllChannels(fd, reason);
     close(fd);
     _clients.erase(it);
+    _acceptPaused = false;
 }
 
 void IrcServer::removeFromChannel(int fd, const std::string &channelName, const std::string &reason, bool announce) {
@@ -721,8 +756,11 @@ void IrcServer::removeFromChannel(int fd, const std::string &channelName, const 
     if (announce && hasClient(fd)) broadcast(it->second, -1, ":" + prefix(_clients.find(fd)->second) + " PART " + it->second.name + " :" + reason + "\r\n");
     it->second.members.erase(fd);
     it->second.operators.erase(fd);
-    if (it->second.operators.empty() && !it->second.members.empty())
-        it->second.operators.insert(*it->second.members.begin());
+    if (it->second.operators.empty() && !it->second.members.empty()) {
+        int promoted = *it->second.members.begin();
+        it->second.operators.insert(promoted);
+        broadcast(it->second, -1, ":ircserv MODE " + it->second.name + " +o " + _clients.find(promoted)->second.nickname + "\r\n");
+    }
     if (hasClient(fd)) _clients.find(fd)->second.channels.erase(key);
     if (it->second.members.empty()) _channels.erase(it);
 }

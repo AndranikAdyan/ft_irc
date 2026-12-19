@@ -11,6 +11,7 @@ public:
     bool passwordAccepted;
     bool registered;
     bool closeRequested;
+    bool quitting;
     std::string nickname;
     std::string username;
     std::string realname;
@@ -20,7 +21,7 @@ public:
 
     explicit Client(int descriptor)
         : fd(descriptor), passwordAccepted(false), registered(false),
-          closeRequested(false), outputOffset(0) {}
+          closeRequested(false), quitting(false), outputOffset(0) {}
 
     void appendData(const char *data, std::size_t length) {
       _buffer.append(data, length);

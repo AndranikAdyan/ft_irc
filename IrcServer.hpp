@@ -2,6 +2,7 @@
 #define IRC_SERVER_HPP
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 #include <poll.h>
@@ -27,6 +28,7 @@ private:
     std::string _password;
     std::string _creationDate;
     bool _running;
+    bool _acceptPaused;
     std::map<int, Client> _clients;
     std::map<std::string, Channel> _channels;
 
@@ -64,6 +66,9 @@ private:
                  const std::string &message);
     void broadcast(const Channel &channel, int exceptFd,
                    const std::string &message);
+    std::set<int> channelPeers(int fd) const;
+    void leaveAllChannels(int fd, const std::string &reason);
+    void quitClient(int fd, const std::string &reason);
     void removeClient(int fd, const std::string &reason);
     void removeFromChannel(int fd, const std::string &channelName,
                            const std::string &reason, bool announce);
