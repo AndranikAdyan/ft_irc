@@ -276,6 +276,8 @@ void IrcServer::handleCommand(int fd, const std::string &command,
     else if (command == "INVITE") handleInvite(fd, params);
     else if (command == "TOPIC") handleTopic(fd, params);
     else if (command == "MODE") handleMode(fd, params);
+    else if (command == "WHO") handleWho(fd, params);
+    else if (command == "NAMES") handleNames(fd, params);
     else if (command == "QUIT") removeClient(fd, params.empty() ? "Client Quit" : params[0]);
     else numeric(fd, "421", command + " :Unknown command");
 }
@@ -322,6 +324,8 @@ void IrcServer::handleRegistration(int fd, const std::string &command,
         queue(fd, ":ircserv 001 " + client.nickname + " :Welcome to the IRC server!\r\n");
         queue(fd, ":ircserv 002 " + client.nickname + " :Your host is ircserv\r\n");
         queue(fd, ":ircserv 003 " + client.nickname + " :This server was created " + _creationDate + "\r\n");
+        queue(fd, ":ircserv 004 " + client.nickname + " ircserv 1.0 o itklo\r\n");
+        queue(fd, ":ircserv 422 " + client.nickname + " :MOTD File is missing\r\n");
         std::cerr << "[INFO] Client " << fd << " successfully registered as "
                   << client.username << std::endl;
     }
@@ -367,6 +371,10 @@ void IrcServer::joinChannel(int fd, const std::string &name, const std::string &
     std::string message = ":" + prefix(client) + " JOIN " + channel.name + "\r\n";
     broadcast(channel, -1, message);
     if (!channel.topic.empty()) numeric(fd, "332", channel.name + " :" + channel.topic);
+    sendNames(fd, channel);
+}
+
+void IrcServer::sendNames(int fd, const Channel &channel) {
     std::string memberNames;
     std::set<int>::const_iterator member = channel.members.begin();
     while (member != channel.members.end()) {
@@ -383,6 +391,46 @@ void IrcServer::joinChannel(int fd, const std::string &name, const std::string &
     numeric(fd, "353", "= " + channel.name + " :" + memberNames);
     numeric(fd, "366", channel.name + " :End of /NAMES list");
 }
+
+void IrcServer::handleNames(int fd, const std::vector<std::string> &params) {
+    if (params.empty()) {
+        numeric(fd, "366", "* :End of /NAMES list");
+        return;
+    }
+    std::vector<std::string> names = splitList(params[0]);
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        std::map<std::string, Channel>::const_iterator it = _channels.find(foldCase(names[i]));
+        if (it == _channels.end())
+            numeric(fd, "366", names[i] + " :End of /NAMES list");
+        else
+            sendNames(fd, it->second);
+    }
+}
+
+void IrcServer::sendWhoReply(int fd, const std::string &channelName, const Client &target, bool isOp) {
+    numeric(fd, "352", channelName + " " + target.username + " localhost ircserv " +
+            target.nickname + " H" + (isOp ? "@" : "") + " :0 " + target.realname);
+}
+
+void IrcServer::handleWho(int fd, const std::vector<std::string> &params) {
+    std::string mask = params.empty() ? "*" : params[0];
+    std::map<std::string, Channel>::const_iterator channel = _channels.find(foldCase(mask));
+    if (channel != _channels.end()) {
+        std::set<int>::const_iterator member = channel->second.members.begin();
+        while (member != channel->second.members.end()) {
+            std::map<int, Client>::const_iterator client = _clients.find(*member);
+            if (client != _clients.end())
+                sendWhoReply(fd, channel->second.name, client->second, isOperator(channel->second, *member));
+            ++member;
+        }
+    } else {
+        int target = findUser(mask);
+        if (target >= 0)
+            sendWhoReply(fd, "*", _clients.find(target)->second, false);
+    }
+    numeric(fd, "315", mask + " :End of /WHO list");
+}
+
 
 void IrcServer::handlePart(int fd, const std::vector<std::string> &params) {
     if (params.empty()) { numeric(fd, "461", "PART :Not enough parameters"); return; }
@@ -497,6 +545,10 @@ void IrcServer::handleTopic(int fd, const std::vector<std::string> &params) {
 
 void IrcServer::handleMode(int fd, const std::vector<std::string> &params) {
     if (params.empty()) { numeric(fd, "461", "MODE :Not enough parameters"); return; }
+    if (params[0][0] != '#') {
+        handleUserMode(fd, params);
+        return;
+    }
     std::map<std::string, Channel>::iterator it = _channels.find(foldCase(params[0]));
     if (it == _channels.end()) { numeric(fd, "403", params[0] + " :No such channel"); return; }
     if (params.size() == 1) {
@@ -506,6 +558,10 @@ void IrcServer::handleMode(int fd, const std::vector<std::string> &params) {
         if (it->second.hasKey) modes += "k";
         if (it->second.hasLimit) modes += "l";
         numeric(fd, "324", params[0] + " :" + modes);
+        return;
+    }
+    if (params.size() == 2 && (params[1] == "b" || params[1] == "+b")) {
+        numeric(fd, "368", it->second.name + " :End of channel ban list");
         return;
     }
     if (!isOperator(it->second, fd)) { numeric(fd, "482", params[0] + " :You're not channel operator"); return; }
@@ -587,6 +643,20 @@ void IrcServer::handleMode(int fd, const std::vector<std::string> &params) {
     for (std::size_t i = 2; i < params.size(); ++i)
         modeMessage += " " + params[i];
     broadcast(it->second, -1, modeMessage + "\r\n");
+}
+
+void IrcServer::handleUserMode(int fd, const std::vector<std::string> &params) {
+    int target = findUser(params[0]);
+    if (target < 0) {
+        numeric(fd, "401", params[0] + " :No such nick/channel");
+        return;
+    }
+    if (target != fd) {
+        numeric(fd, "502", ":Cannot change mode for other users");
+        return;
+    }
+    if (params.size() == 1)
+        numeric(fd, "221", "+");
 }
 
 void IrcServer::queue(int fd, const std::string &message) {

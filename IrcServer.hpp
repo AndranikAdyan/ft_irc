@@ -52,6 +52,12 @@ private:
     void handleInvite(int fd, const std::vector<std::string> &params);
     void handleTopic(int fd, const std::vector<std::string> &params);
     void handleMode(int fd, const std::vector<std::string> &params);
+    void handleUserMode(int fd, const std::vector<std::string> &params);
+    void handleWho(int fd, const std::vector<std::string> &params);
+    void handleNames(int fd, const std::vector<std::string> &params);
+    void sendNames(int fd, const Channel &channel);
+    void sendWhoReply(int fd, const std::string &channelName,
+                      const Client &target, bool isOp);
 
     void queue(int fd, const std::string &message);
     void numeric(int fd, const std::string &code,
