@@ -11,9 +11,8 @@ void Server::cmdPass(Client &client, const Params &params) {
         return;
     }
     client.setPasswordAccepted(params[0] == _password);
-    if (!client.isPasswordAccepted()) {
+    bool readyToRegister = !client.getNickname().empty() && !client.getUsername().empty();
+    if (!client.isPasswordAccepted() && !readyToRegister)
         numeric(client, ERR_PASSWDMISMATCH, ":Password incorrect");
-        return;
-    }
     completeRegistration(client);
 }

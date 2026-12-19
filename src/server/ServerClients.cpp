@@ -106,9 +106,13 @@ void Server::removeClient(int fd, const std::string &reason) {
 }
 
 void Server::completeRegistration(Client &client) {
-    if (client.isRegistered() || !client.isPasswordAccepted() ||
-        client.getNickname().empty() || client.getUsername().empty())
+    if (client.isRegistered() || client.getNickname().empty() || client.getUsername().empty())
         return;
+    if (!client.isPasswordAccepted()) {
+        numeric(client, ERR_PASSWDMISMATCH, ":Password incorrect");
+        quitClient(client, "Bad password");
+        return;
+    }
     client.setRegistered(true);
     sendWelcome(client);
 }
