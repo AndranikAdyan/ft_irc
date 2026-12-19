@@ -102,7 +102,6 @@ void Server::removeClient(int fd, const std::string &reason) {
     leaveAllChannels(*client, reason);
     close(fd);
     _clients.erase(fd);
-    _acceptPaused = false;
 }
 
 void Server::completeRegistration(Client &client) {

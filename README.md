@@ -44,7 +44,7 @@ Run with a listening port and connection password:
 ./ircserv <port> <password>
 ```
 
-Clients must send `PASS`, `NICK`, and `USER` before using IRC commands. The server supports `JOIN`, `PART`, `PRIVMSG`, `NOTICE`, `TOPIC`, `INVITE`, `KICK`, `MODE`, `PING`, `WHO`, `NAMES`, and `QUIT`. `JOIN`, `PART`, `PRIVMSG`, and `NOTICE` accept comma-separated targets.
+Clients must send `PASS`, `NICK`, and `USER` before using IRC commands. The server supports `JOIN`, `PART`, `PRIVMSG`, `NOTICE`, `TOPIC`, `INVITE`, `KICK`, `MODE`, `PING`, `WHO`, and `QUIT`. `JOIN`, `PART`, `PRIVMSG`, and `NOTICE` accept comma-separated targets.
 
 Supported channel modes: `i` (invite-only), `t` (topic restricted to operators), `k` (channel key), `o` (operator privilege), and `l` (user limit).
 

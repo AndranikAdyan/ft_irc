@@ -11,8 +11,7 @@
 #include <unistd.h>
 
 Server::Server(unsigned short port, const std::string &password)
-    : _listenFd(-1), _port(port), _password(password), _running(false),
-      _acceptPaused(false) {
+    : _listenFd(-1), _port(port), _password(password), _running(false) {
     std::time_t now = std::time(0);
     const char *date = std::ctime(&now);
     if (date != 0)
@@ -42,7 +41,6 @@ void Server::registerCommands() {
     _commands["TOPIC"] = &Server::cmdTopic;
     _commands["MODE"] = &Server::cmdMode;
     _commands["WHO"] = &Server::cmdWho;
-    _commands["NAMES"] = &Server::cmdNames;
 }
 
 bool Server::setupSocket() {

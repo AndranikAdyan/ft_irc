@@ -39,7 +39,6 @@ private:
     std::string _password;
     std::string _creationDate;
     bool _running;
-    bool _acceptPaused;
     std::map<int, Client> _clients;
     std::map<std::string, Channel> _channels;
     std::map<std::string, CommandHandler> _commands;
@@ -107,7 +106,6 @@ private:
                           std::vector<ModeChange> &changes);
     void applyModeChange(Channel &channel, const ModeChange &change);
     void cmdWho(Client &client, const Params &params);
-    void cmdNames(Client &client, const Params &params);
 };
 
 #endif

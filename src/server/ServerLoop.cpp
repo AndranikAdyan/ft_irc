@@ -49,7 +49,7 @@ std::vector<struct pollfd> Server::buildPollFds() const {
     fds.reserve(_clients.size() + 1);
     struct pollfd listener;
     listener.fd = _listenFd;
-    listener.events = _acceptPaused ? 0 : POLLIN;
+    listener.events = POLLIN;
     listener.revents = 0;
     fds.push_back(listener);
     std::map<int, Client>::const_iterator it = _clients.begin();
@@ -70,11 +70,8 @@ void Server::acceptClient() {
     struct sockaddr_in address;
     socklen_t length = sizeof(address);
     int fd = accept(_listenFd, reinterpret_cast<struct sockaddr *>(&address), &length);
-    if (fd < 0) {
-        if (errno == EMFILE || errno == ENFILE)
-            _acceptPaused = true;
+    if (fd < 0)
         return;
-    }
     if (fcntl(fd, F_SETFL, O_NONBLOCK) < 0) {
         close(fd);
         return;
